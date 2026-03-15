@@ -1,0 +1,10 @@
+[package]
+version = "0.1.0"
+name = "sequora-program"
+edition = "2021"
+
+[dependencies]
+alloy-sol-types = { workspace = true }
+sequora-verifier-no-std = { path = "../../sequora-prover/verifier-no-std" }
+sp1-zkvm = "=5.0.0"
+sequora-lib = { path = "../lib" }
