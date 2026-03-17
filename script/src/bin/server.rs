@@ -86,6 +86,10 @@ pub struct SnarkRequest {
     buy_passive_partial_match: ClaimWire,
     sell_aggressive_partial_match: ClaimWire,
     sell_passive_partial_match: ClaimWire,
+    buy_cancel: ClaimWire,
+    sell_cancel: ClaimWire,
+    buy_update: ClaimWire,
+    sell_update: ClaimWire,
 
     // Interaction claims (each carries claimed_sum as 4 × u32)
     processor_interaction: InteractionClaimWire,
@@ -104,6 +108,10 @@ pub struct SnarkRequest {
     buy_passive_partial_match_interaction: InteractionClaimWire,
     sell_aggressive_partial_match_interaction: InteractionClaimWire,
     sell_passive_partial_match_interaction: InteractionClaimWire,
+    buy_cancel_interaction: InteractionClaimWire,
+    sell_cancel_interaction: InteractionClaimWire,
+    buy_update_interaction: InteractionClaimWire,
+    sell_update_interaction: InteractionClaimWire,
 
     /// The raw STARK proof — passed through as opaque JSON.
     /// Both stwo_prover and stwo_verifier_no_std serialize StarkProof identically.
@@ -193,6 +201,10 @@ fn convert_request(
         addition: Claim::new(req.addition.log_size),
         buy_insertion: Claim::new(req.buy_insertion.log_size),
         sell_insertion: Claim::new(req.sell_insertion.log_size),
+        buy_cancel: Claim::new(req.buy_cancel.log_size),
+        sell_cancel: Claim::new(req.sell_cancel.log_size),
+        buy_update: Claim::new(req.buy_update.log_size),
+        sell_update: Claim::new(req.sell_update.log_size),
         buy_aggressive_match: Claim::new(req.buy_aggressive_match.log_size),
         buy_passive_match: Claim::new(req.buy_passive_match.log_size),
         sell_aggressive_match: Claim::new(req.sell_aggressive_match.log_size),
@@ -227,6 +239,18 @@ fn convert_request(
         },
         sell_insertion: InteractionClaim {
             claimed_sum: convert_sf(&req.sell_insertion_interaction.claimed_sum),
+        },
+        buy_cancel: InteractionClaim {
+            claimed_sum: convert_sf(&req.buy_cancel_interaction.claimed_sum),
+        },
+        sell_cancel: InteractionClaim {
+            claimed_sum: convert_sf(&req.sell_cancel_interaction.claimed_sum),
+        },
+        buy_update: InteractionClaim {
+            claimed_sum: convert_sf(&req.buy_update_interaction.claimed_sum),
+        },
+        sell_update: InteractionClaim {
+            claimed_sum: convert_sf(&req.sell_update_interaction.claimed_sum),
         },
         buy_aggressive_match: InteractionClaim {
             claimed_sum: convert_sf(&req.buy_aggressive_match_interaction.claimed_sum),

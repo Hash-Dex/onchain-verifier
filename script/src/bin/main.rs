@@ -17,7 +17,7 @@ use clap::Parser;
 use sp1_sdk::{ProverClient, SP1Stdin};
 use sequora_prover_circuits::{
     prover::prove_sequora,
-    translator::{compute_settlement_hash, translate_trades, BatchTrade},
+    translator::{translate_trades, BatchTrade},
 };
 use stwo_prover::core::vcs::blake2_merkle::Blake2sMerkleHasher;
 
@@ -158,7 +158,7 @@ fn generate_proof() -> sequora_prover_circuits::SequoraProof<Blake2sMerkleHasher
     );
     let batch_id: u64 = 1;
     let market_id: u32 = 1;
-    let settlement_hash = compute_settlement_hash(&trades);
+    let settlement_hash = [0u8; 32];
     prove_sequora(
         translation.execution_trace,
         batch_id,
@@ -175,7 +175,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 99000,
             size: 300,
             timestamp: 1772744397558456,
-            user_id: 1,
+            user_addr: [1u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1001,
         },
@@ -184,7 +185,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 100000,
             size: 400,
             timestamp: 1772744398845516,
-            user_id: 2,
+            user_addr: [2u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1002,
         },
@@ -193,7 +195,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 101000,
             size: 500,
             timestamp: 1772744400138335,
-            user_id: 3,
+            user_addr: [3u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1003,
         },
@@ -202,7 +205,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 100,
             size: 10,
             timestamp: 1772744396000000,
-            user_id: 4,
+            user_addr: [4u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1004,
         },
@@ -211,7 +215,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 96000,
             size: 600,
             timestamp: 1772744401727874,
-            user_id: 5,
+            user_addr: [5u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1005,
         },
@@ -220,7 +225,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 2800,
             size: 5000,
             timestamp: 1772744403023528,
-            user_id: 6,
+            user_addr: [6u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1006,
         },
@@ -229,7 +235,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 96480,
             size: 40,
             timestamp: 1772744434372378,
-            user_id: 7,
+            user_addr: [7u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1007,
         },
@@ -238,7 +245,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 97000,
             size: 250,
             timestamp: 1772744435965864,
-            user_id: 8,
+            user_addr: [8u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1008,
         },
@@ -247,7 +255,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 2840,
             size: 3000,
             timestamp: 1772744438055367,
-            user_id: 9,
+            user_addr: [9u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1009,
         },
@@ -256,7 +265,8 @@ fn sample_trades() -> Vec<BatchTrade> {
             price: 2860,
             size: 2000,
             timestamp: 1772744440649003,
-            user_id: 10,
+            user_addr: [10u8; 20],
+            order_type: 0,
             market_id: 1,
             order_id: 1010,
         },
@@ -308,6 +318,10 @@ fn convert_claim(
         addition: Claim::new(pc.add_claim.log_size),
         buy_insertion: Claim::new(pc.buy_insert_claim.log_size),
         sell_insertion: Claim::new(pc.sell_insert_claim.log_size),
+        buy_cancel: Claim::new(pc.buy_cancel_claim.log_size),
+        sell_cancel: Claim::new(pc.sell_cancel_claim.log_size),
+        buy_update: Claim::new(pc.buy_update_claim.log_size),
+        sell_update: Claim::new(pc.sell_update_claim.log_size),
         buy_aggressive_match: Claim::new(pc.buy_aggressive_match_claim.log_size),
         buy_passive_match: Claim::new(pc.buy_passive_match_claim.log_size),
         sell_aggressive_match: Claim::new(pc.sell_aggressive_match_claim.log_size),
@@ -347,6 +361,18 @@ fn convert_interaction_claim(
         },
         sell_insertion: InteractionClaim {
             claimed_sum: convert_secure_field(pic.sell_insert_interaction_claim.claimed_sum),
+        },
+        buy_cancel: InteractionClaim {
+            claimed_sum: convert_secure_field(pic.buy_cancel_interaction_claim.claimed_sum),
+        },
+        sell_cancel: InteractionClaim {
+            claimed_sum: convert_secure_field(pic.sell_cancel_interaction_claim.claimed_sum),
+        },
+        buy_update: InteractionClaim {
+            claimed_sum: convert_secure_field(pic.buy_update_interaction_claim.claimed_sum),
+        },
+        sell_update: InteractionClaim {
+            claimed_sum: convert_secure_field(pic.sell_update_interaction_claim.claimed_sum),
         },
         buy_aggressive_match: InteractionClaim {
             claimed_sum: convert_secure_field(
