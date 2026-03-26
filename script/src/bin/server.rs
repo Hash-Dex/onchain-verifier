@@ -403,7 +403,7 @@ async fn submit_batch_onchain(
     let pre_state_root: FixedBytes<32> = pre_root._0;
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         pre_root = %hex::encode(pre_state_root),
         "📖 Read currentStateRoot from SequoraState"
     );
@@ -412,7 +412,7 @@ async fn submit_batch_onchain(
     let post_state_root = compute_state_root(final_state);
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         post_root = %hex::encode(post_state_root),
         "🔢 Computed postStateRoot from final_state"
     );
@@ -421,7 +421,7 @@ async fn submit_batch_onchain(
     let proof_data = build_proof_data(snark_proof);
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         proof_data_len = proof_data.len(),
         "📦 Encoded proofData ({} bytes)",
         proof_data.len()
@@ -456,7 +456,7 @@ async fn submit_batch_onchain(
 
     // 5. Call submitBatch()
     tracing::info!(
-        batch_id,
+        epoch_id,
         "🚀 Calling SequoraState.submitBatch()..."
     );
 
@@ -481,13 +481,13 @@ async fn submit_batch_onchain(
 
     let submit_tx_hash = format!("0x{:x}", submit_receipt.transaction_hash);
     tracing::info!(
-        batch_id,
+        epoch_id,
         tx_hash = %submit_tx_hash,
         "✅ submitBatch() confirmed!"
     );
 
     // 6. Call finalizeBatch() immediately after (SP1 proofs are instantly final)
-    tracing::info!(batch_id, "🏁 Calling SequoraState.finalizeBatch()...");
+    tracing::info!(epoch_id, "🏁 Calling SequoraState.finalizeBatch()...");
 
     let finalize_tx = state
         .finalizeBatch(batch_id_u256)
@@ -502,9 +502,9 @@ async fn submit_batch_onchain(
 
     let finalize_tx_hash = format!("0x{:x}", finalize_receipt.transaction_hash);
     tracing::info!(
-        batch_id,
+        epoch_id,
         tx_hash = %finalize_tx_hash,
-        "✅ finalizeBatch() confirmed! Batch is now on-chain finalized."
+        "✅ finalizeBatch() confirmed! Epoch is now on-chain finalized."
     );
 
     Ok((submit_tx_hash, finalize_tx_hash))
@@ -733,7 +733,7 @@ async fn handle_prove(
             if let Err(e) = fs::create_dir_all(fixture_dir) {
                 tracing::error!("Failed to create fixture directory {}: {}", fixture_dir, e);
             } else {
-                let fixture_path = format!("{}/groth16-fixture-batch-{}.json", fixture_dir, pub_batch_id);
+                let fixture_path = format!("{}/groth16-fixture-epoch-{}.json", fixture_dir, pub_epoch_id);
                 match fs::write(&fixture_path, serde_json::to_string_pretty(&fixture).unwrap()) {
                     Ok(_) => tracing::info!("💾 Proof fixture saved to: {}", fixture_path),
                     Err(e) => tracing::error!("Failed to write fixture {}: {}", fixture_path, e),
@@ -753,12 +753,12 @@ async fn handle_prove(
 
             if submit_enabled {
                 tracing::info!(
-                    batch_id = pub_batch_id,
-                    "🔗 SUBMIT_BATCH_ENABLED=true — submitting batch on-chain..."
+                    epoch_id = pub_epoch_id,
+                    "🔗 SUBMIT_BATCH_ENABLED=true — submitting epoch on-chain..."
                 );
 
                 match submit_batch_onchain(
-                    pub_batch_id,
+                    pub_epoch_id,
                     pub_settlement_hash,
                     &pub_final_state,
                     &snark_proof,
@@ -767,16 +767,16 @@ async fn handle_prove(
                 {
                     Ok((s_tx, f_tx)) => {
                         tracing::info!(
-                            "🎉 Batch {} finalized on-chain! submit={} finalize={}",
-                            pub_batch_id, s_tx, f_tx
+                            "🎉 Epoch {} finalized on-chain! submit={} finalize={}",
+                            pub_epoch_id, s_tx, f_tx
                         );
                         submit_tx_hash = Some(s_tx);
                         finalize_tx_hash = Some(f_tx);
                     }
                     Err(e) => {
                         tracing::error!(
-                            "⚠️ On-chain submission failed for batch {}: {}",
-                            pub_batch_id, e
+                            "⚠️ On-chain submission failed for epoch {}: {}",
+                            pub_epoch_id, e
                         );
                         // Don't fail the HTTP response — caller can retry
                     }
