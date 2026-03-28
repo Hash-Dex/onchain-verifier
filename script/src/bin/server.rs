@@ -104,8 +104,8 @@ pub struct SnarkRequest {
     /// Final matching engine state — array of M31 field elements as u32
     final_state: Vec<u32>,
 
-    /// Batch identifier (public input for smart contract verification)
-    batch_id: u64,
+    /// Epoch identifier (on-chain batchId — equals raw epoch_id from the engine)
+    epoch_id: u64,
     /// Market identifier (which trading pair)
     market_id: u32,
     /// Blake2s-256 settlement hash — 32 bytes
@@ -155,7 +155,7 @@ pub struct SnarkRequest {
 /// Public outputs committed by the SP1 guest program
 #[derive(Serialize, Clone)]
 struct PublicOutputs {
-    batch_id: u64,
+    epoch_id: u64,
     market_id: u32,
     settlement_hash: String,
     initial_state: Vec<u32>,
@@ -226,7 +226,7 @@ fn convert_request(
     let claim = sequora_verifier_no_std::components::SequoraClaim {
         initial_state: req.initial_state.iter().map(|v| M31(*v)).collect(),
         final_state: req.final_state.iter().map(|v| M31(*v)).collect(),
-        batch_id: req.batch_id,
+        batch_id: req.epoch_id,  // SequoraClaim uses batch_id field; we pass epoch_id value
         market_id: req.market_id,
         settlement_hash,
         processor: Claim::new(req.processor.log_size),
@@ -355,7 +355,7 @@ fn build_proof_data(snark_proof: &SP1ProofWithPublicValues) -> Bytes {
 ///
 /// Returns (submit_tx_hash, finalize_tx_hash) as hex strings, or an error message.
 async fn submit_batch_onchain(
-    batch_id: u64,
+    epoch_id: u64,
     settlement_hash_bytes: [u8; 32],
     final_state: &[u32],
     snark_proof: &SP1ProofWithPublicValues,
@@ -403,7 +403,7 @@ async fn submit_batch_onchain(
     let pre_state_root: FixedBytes<32> = pre_root._0;
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         pre_root = %hex::encode(pre_state_root),
         "📖 Read currentStateRoot from SequoraState"
     );
@@ -412,7 +412,7 @@ async fn submit_batch_onchain(
     let post_state_root = compute_state_root(final_state);
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         post_root = %hex::encode(post_state_root),
         "🔢 Computed postStateRoot from final_state"
     );
@@ -421,7 +421,7 @@ async fn submit_batch_onchain(
     let proof_data = build_proof_data(snark_proof);
 
     tracing::info!(
-        batch_id,
+        epoch_id,
         proof_data_len = proof_data.len(),
         "📦 Encoded proofData ({} bytes)",
         proof_data.len()
@@ -446,17 +446,17 @@ async fn submit_batch_onchain(
     let batch_id_u256 = contract_batch_id_val;
     let contract_batch_id_log: u64 = contract_batch_id_val.try_into().unwrap_or(u64::MAX);
     tracing::info!(
-        batch_id,
-        contract_batch_id = contract_batch_id_log,
-        "📋 engine batch_id={} → contract batchId={} (lastSubmittedBatch={})",
-        batch_id,
+        epoch_id,
+        contract_epoch_id = contract_batch_id_log,
+        "📋 engine epoch_id={} → contract batchId={} (lastSubmittedBatch={})",
+        epoch_id,
         contract_batch_id_log,
         last_submitted._0
     );
 
     // 5. Call submitBatch()
     tracing::info!(
-        batch_id,
+        epoch_id,
         "🚀 Calling SequoraState.submitBatch()..."
     );
 
@@ -481,13 +481,13 @@ async fn submit_batch_onchain(
 
     let submit_tx_hash = format!("0x{:x}", submit_receipt.transaction_hash);
     tracing::info!(
-        batch_id,
+        epoch_id,
         tx_hash = %submit_tx_hash,
         "✅ submitBatch() confirmed!"
     );
 
     // 6. Call finalizeBatch() immediately after (SP1 proofs are instantly final)
-    tracing::info!(batch_id, "🏁 Calling SequoraState.finalizeBatch()...");
+    tracing::info!(epoch_id, "🏁 Calling SequoraState.finalizeBatch()...");
 
     let finalize_tx = state
         .finalizeBatch(batch_id_u256)
@@ -502,9 +502,9 @@ async fn submit_batch_onchain(
 
     let finalize_tx_hash = format!("0x{:x}", finalize_receipt.transaction_hash);
     tracing::info!(
-        batch_id,
+        epoch_id,
         tx_hash = %finalize_tx_hash,
-        "✅ finalizeBatch() confirmed! Batch is now on-chain finalized."
+        "✅ finalizeBatch() confirmed! Epoch is now on-chain finalized."
     );
 
     Ok((submit_tx_hash, finalize_tx_hash))
@@ -559,7 +559,7 @@ async fn handle_execute(
     match state.client.execute(STRATOS_ELF, &stdin).run() {
         Ok((mut output, report)) => {
             // Read committed public outputs (must match guest commit order)
-            let batch_id: u64 = output.read();
+            let epoch_id: u64 = output.read();
             let market_id: u32 = output.read();
             let settlement_hash: [u8; 32] = output.read();
             let initial_state: Vec<u32> = output.read();
@@ -575,12 +575,12 @@ async fn handle_execute(
                 .collect::<String>();
 
             tracing::info!(
-                "SP1 execution complete: verified={}, cycles={}, batch_id={}, market_id={}, settlement=0x{}",
-                success, cycles, batch_id, market_id, settlement_hex
+                "SP1 execution complete: verified={}, cycles={}, epoch_id={}, market_id={}, settlement=0x{}",
+                success, cycles, epoch_id, market_id, settlement_hex
             );
 
             let public_outputs = PublicOutputs {
-                batch_id,
+                epoch_id,
                 market_id,
                 settlement_hash: format!("0x{}", settlement_hex),
                 initial_state,
@@ -688,7 +688,7 @@ async fn handle_prove(
 
             // Read public outputs from the proof
             let mut pub_output = snark_proof.public_values.clone();
-            let pub_batch_id: u64 = pub_output.read();
+            let pub_epoch_id: u64 = pub_output.read();
             let pub_market_id: u32 = pub_output.read();
             let pub_settlement_hash: [u8; 32] = pub_output.read();
             let pub_initial_state: Vec<u32> = pub_output.read();
@@ -701,7 +701,7 @@ async fn handle_prove(
                 .collect::<String>();
 
             let public_outputs = PublicOutputs {
-                batch_id: pub_batch_id,
+                epoch_id: pub_epoch_id,
                 market_id: pub_market_id,
                 settlement_hash: format!("0x{}", settlement_hex),
                 initial_state: pub_initial_state.clone(),
@@ -717,7 +717,7 @@ async fn handle_prove(
             let proof_data_hex = format!("0x{}", hex::encode(proof_data.as_ref()));
 
             let fixture = serde_json::json!({
-                "batchId": pub_batch_id,
+                "epochId": pub_epoch_id,
                 "marketId": pub_market_id,
                 "settlementHash": format!("0x{}", settlement_hex),
                 "initialStateLen": pub_initial_state.len(),
@@ -733,7 +733,7 @@ async fn handle_prove(
             if let Err(e) = fs::create_dir_all(fixture_dir) {
                 tracing::error!("Failed to create fixture directory {}: {}", fixture_dir, e);
             } else {
-                let fixture_path = format!("{}/groth16-fixture-batch-{}.json", fixture_dir, pub_batch_id);
+                let fixture_path = format!("{}/groth16-fixture-epoch-{}.json", fixture_dir, pub_epoch_id);
                 match fs::write(&fixture_path, serde_json::to_string_pretty(&fixture).unwrap()) {
                     Ok(_) => tracing::info!("💾 Proof fixture saved to: {}", fixture_path),
                     Err(e) => tracing::error!("Failed to write fixture {}: {}", fixture_path, e),
@@ -753,12 +753,12 @@ async fn handle_prove(
 
             if submit_enabled {
                 tracing::info!(
-                    batch_id = pub_batch_id,
-                    "🔗 SUBMIT_BATCH_ENABLED=true — submitting batch on-chain..."
+                    epoch_id = pub_epoch_id,
+                    "🔗 SUBMIT_BATCH_ENABLED=true — submitting epoch on-chain..."
                 );
 
                 match submit_batch_onchain(
-                    pub_batch_id,
+                    pub_epoch_id,
                     pub_settlement_hash,
                     &pub_final_state,
                     &snark_proof,
@@ -767,16 +767,16 @@ async fn handle_prove(
                 {
                     Ok((s_tx, f_tx)) => {
                         tracing::info!(
-                            "🎉 Batch {} finalized on-chain! submit={} finalize={}",
-                            pub_batch_id, s_tx, f_tx
+                            "🎉 Epoch {} finalized on-chain! submit={} finalize={}",
+                            pub_epoch_id, s_tx, f_tx
                         );
                         submit_tx_hash = Some(s_tx);
                         finalize_tx_hash = Some(f_tx);
                     }
                     Err(e) => {
                         tracing::error!(
-                            "⚠️ On-chain submission failed for batch {}: {}",
-                            pub_batch_id, e
+                            "⚠️ On-chain submission failed for epoch {}: {}",
+                            pub_epoch_id, e
                         );
                         // Don't fail the HTTP response — caller can retry
                     }
