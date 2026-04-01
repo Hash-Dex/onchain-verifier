@@ -362,7 +362,7 @@ async fn submit_batch_onchain(
 ) -> Result<(String, String), String> {
     // Read configuration from environment
     let rpc_url = std::env::var("STRATOS_RPC_URL")
-        .unwrap_or_else(|_| "https://base-sepolia-rpc.publicnode.com".to_string());
+        .unwrap_or_else(|_| "https://horizen-testnet.rpc.caldera.xyz/http".to_string());
 
     let private_key_hex = std::env::var("SEQUENCER_PRIVATE_KEY")
         .map_err(|_| "SEQUENCER_PRIVATE_KEY not set".to_string())?;
