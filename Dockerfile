@@ -41,20 +41,26 @@ RUN rustup toolchain install nightly-2024-12-17 \
 
 # Install SP1 CLI for `cargo prove build`
 RUN curl -L https://sp1up.succinct.xyz | bash \
-    && /root/.sp1/bin/sp1up
+    && /root/.sp1/bin/sp1up -v 5.2.4
 
 ENV PATH="/root/.sp1/bin:${PATH}"
 
 WORKDIR /build
 
 # Copy only what's needed for the ELF compilation
-# (program depends on onchain-verifier/lib and sequora-prover/verifier-no-std)
-COPY onchain-verifier/ onchain-verifier/
-COPY sequora-prover/verifier-no-std/ sequora-prover/verifier-no-std/
-COPY sequora-prover/stwo-verifier-no-std/ sequora-prover/stwo-verifier-no-std/
-COPY sequora-prover/prover/ sequora-prover/prover/
+# (avoid copying heavy build artifacts like `target/` to reduce disk usage)
+COPY onchain-verifier/Cargo.toml onchain-verifier/Cargo.toml
+COPY onchain-verifier/Cargo.lock onchain-verifier/Cargo.lock
+COPY onchain-verifier/rust-toolchain.toml onchain-verifier/rust-toolchain.toml
+COPY onchain-verifier/lib onchain-verifier/lib
+COPY onchain-verifier/program onchain-verifier/program
+COPY onchain-verifier/script onchain-verifier/script
+
 COPY sequora-prover/Cargo.toml sequora-prover/Cargo.toml
 COPY sequora-prover/Cargo.lock sequora-prover/Cargo.lock
+COPY sequora-prover/verifier-no-std sequora-prover/verifier-no-std
+COPY sequora-prover/stwo-verifier-no-std sequora-prover/stwo-verifier-no-std
+COPY sequora-prover/prover sequora-prover/prover
 
 # Build the SP1 guest ELF
 WORKDIR /build/onchain-verifier/program
@@ -72,28 +78,41 @@ RUN apt-get update && apt-get install -y \
     libssl-dev \
     build-essential \
     ca-certificates \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 RUN rustup toolchain install nightly-2024-12-17 \
     && rustup default nightly-2024-12-17
 
+# Install SP1 CLI and toolchain for the succinct override used by sp1-build
+RUN curl -L https://sp1up.succinct.xyz | bash \
+    && /root/.sp1/bin/sp1up -v 5.2.4
+
+ENV PATH="/root/.sp1/bin:${PATH}"
+
 WORKDIR /build
 
-# Copy full source (needed for path dependencies)
-COPY onchain-verifier/ onchain-verifier/
-COPY sequora-prover/verifier-no-std/ sequora-prover/verifier-no-std/
-COPY sequora-prover/stwo-verifier-no-std/ sequora-prover/stwo-verifier-no-std/
-COPY sequora-prover/prover/ sequora-prover/prover/
+# Copy source and manifests (avoid `target/` to keep image layers small)
+COPY onchain-verifier/Cargo.toml onchain-verifier/Cargo.toml
+COPY onchain-verifier/Cargo.lock onchain-verifier/Cargo.lock
+COPY onchain-verifier/rust-toolchain.toml onchain-verifier/rust-toolchain.toml
+COPY onchain-verifier/lib onchain-verifier/lib
+COPY onchain-verifier/program onchain-verifier/program
+COPY onchain-verifier/script onchain-verifier/script
+
 COPY sequora-prover/Cargo.toml sequora-prover/Cargo.toml
 COPY sequora-prover/Cargo.lock sequora-prover/Cargo.lock
+COPY sequora-prover/verifier-no-std sequora-prover/verifier-no-std
+COPY sequora-prover/stwo-verifier-no-std sequora-prover/stwo-verifier-no-std
+COPY sequora-prover/prover sequora-prover/prover
 
 # Copy the pre-built ELF from stage 1
 COPY --from=elf-builder /build/onchain-verifier/target/elf-compilation/ \
     /build/onchain-verifier/target/elf-compilation/
 
-# Build the server binary
+# Build both the server and sequora binaries
 WORKDIR /build/onchain-verifier
-RUN cargo build --release --bin server
+RUN cargo build --release --bin server --bin sequora
 
 # ---------------------------------------------------------------------------
 # Stage 3 — Runtime
@@ -104,16 +123,29 @@ RUN apt-get update && apt-get install -y \
     libssl3 \
     ca-certificates \
     curl \
+    gosu \
     && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --system --no-create-home --shell /sbin/nologin sequora
+RUN useradd --system --create-home --home-dir /home/sequora --shell /sbin/nologin sequora
+
+# Pre-create standard directories
+RUN mkdir -p /app/contracts/src/fixtures && \
+    mkdir -p /home/sequora/.sp1
 
 WORKDIR /app
 
+# Copy binaries
 COPY --from=rust-builder /build/onchain-verifier/target/release/server \
     /usr/local/bin/onchain-verifier
 
-RUN chmod +x /usr/local/bin/onchain-verifier
+COPY --from=rust-builder /build/onchain-verifier/target/release/sequora \
+    /usr/local/bin/onchain-verifier-main
+
+RUN chmod +x /usr/local/bin/onchain-verifier /usr/local/bin/onchain-verifier-main
+
+# Copy and setup entrypoint
+COPY onchain-verifier/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD curl -sf http://localhost:3001/health || exit 1
@@ -122,7 +154,9 @@ EXPOSE 3001
 
 ENV RUST_LOG=info
 ENV SP1_PROVER=network
+ENV HOME=/home/sequora
 
-USER sequora
-
-ENTRYPOINT ["/usr/local/bin/onchain-verifier"]
+# Run as root initially so entrypoint can fix volume permissions, 
+# then it will drop to 'sequora' user.
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["/usr/local/bin/onchain-verifier"]
