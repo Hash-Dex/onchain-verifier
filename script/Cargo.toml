@@ -20,6 +20,10 @@ path = "src/bin/vkey.rs"
 name = "server"
 path = "src/bin/server.rs"
 
+[[bin]]
+name = "genesis"
+path = "src/bin/genesis.rs"
+
 [dependencies]
 sp1-sdk = { version = "5.0.0" }
 serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
@@ -29,6 +33,7 @@ tracing = "0.1.40"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 hex = "0.4.3"
 alloy-sol-types = { workspace = true }
+alloy-primitives = "0.8.26"
 sequora-lib = { path = "../lib" }
 sequora-prover-circuits = { path = "../../sequora-prover/prover" }
 sequora-verifier-no-std = { path = "../../sequora-prover/verifier-no-std" }
@@ -40,6 +45,10 @@ bincode = "1.3"
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.5", features = ["cors"] }
+
+# Alloy — Ethereum JSON-RPC client for on-chain submitBatch
+alloy = { version = "0.8", features = ["full"] }
+sha3 = "0.10"
 
 [build-dependencies]
 sp1-build = "=5.0.0"
