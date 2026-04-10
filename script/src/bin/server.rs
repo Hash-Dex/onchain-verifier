@@ -245,6 +245,10 @@ fn convert_request(
         addition: Claim::new(req.addition.log_size),
         buy_insertion: Claim::new(req.buy_insertion.log_size),
         sell_insertion: Claim::new(req.sell_insertion.log_size),
+        buy_cancel: Claim::new(req.buy_cancel.log_size),
+        sell_cancel: Claim::new(req.sell_cancel.log_size),
+        buy_update: Claim::new(req.buy_update.log_size),
+        sell_update: Claim::new(req.sell_update.log_size),
         buy_aggressive_match: Claim::new(req.buy_aggressive_match.log_size),
         buy_passive_match: Claim::new(req.buy_passive_match.log_size),
         sell_aggressive_match: Claim::new(req.sell_aggressive_match.log_size),
@@ -283,6 +287,18 @@ fn convert_request(
         },
         sell_insertion: InteractionClaim {
             claimed_sum: convert_sf(&req.sell_insertion_interaction.claimed_sum),
+        },
+        buy_cancel: InteractionClaim {
+            claimed_sum: convert_sf(&req.buy_cancel_interaction.claimed_sum),
+        },
+        sell_cancel: InteractionClaim {
+            claimed_sum: convert_sf(&req.sell_cancel_interaction.claimed_sum),
+        },
+        buy_update: InteractionClaim {
+            claimed_sum: convert_sf(&req.buy_update_interaction.claimed_sum),
+        },
+        sell_update: InteractionClaim {
+            claimed_sum: convert_sf(&req.sell_update_interaction.claimed_sum),
         },
         buy_aggressive_match: InteractionClaim {
             claimed_sum: convert_sf(&req.buy_aggressive_match_interaction.claimed_sum),
